@@ -59,4 +59,8 @@ x25519 = []
 # ML-KEM-768 is served by the `embassy-crypto` `ml_kem` module; link a driver
 # crate (e.g. `embassy-crypto-rustcrypto`) the same way as the other primitives.
 mlkem = []
+# Room for an ML-DSA signature in the client's CertificateVerify. embedded-tls has no ML-DSA
+# implementation: offer the scheme with `TlsConfig::with_signature_scheme`, verify the server with
+# your own `TlsVerifier` and sign with `PrivateKey::External`.
+mldsa = []
 exporter = []

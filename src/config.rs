@@ -461,6 +461,18 @@ impl<'a> TlsConfig<'a> {
         self
     }
 
+    /// Also offers `scheme` in `signature_algorithms`, for a scheme the built-in verifiers cannot
+    /// check, such as ML-DSA. Pair it with a [`TlsVerifier`] that checks it and, for client
+    /// authentication, a [`PrivateKey::External`] that signs with it.
+    ///
+    /// A scheme already offered, or one past the list's capacity, is ignored.
+    pub fn with_signature_scheme(mut self, scheme: SignatureScheme) -> Self {
+        if !self.signature_schemes.contains(&scheme) {
+            let _ = self.signature_schemes.push(scheme);
+        }
+        self
+    }
+
     /// Sets the name the server's certificate must match, a DNS name or an IP address.
     ///
     /// It is sent as SNI, unless it is an IP address (RFC 6066, section 3). The verifiers refuse a
@@ -623,6 +635,19 @@ mod tests {
         let key = PrivateKey::External(&TooBig);
         let mut out = Vec::<u8, 128>::new();
         assert!(key.sign(b"hello", &mut out).is_err());
+    }
+
+    #[test]
+    fn with_signature_scheme_offers_the_scheme_once() {
+        let config = TlsConfig::new()
+            .with_signature_scheme(SignatureScheme::MlDsa65)
+            .with_signature_scheme(SignatureScheme::MlDsa65);
+        let offered = config
+            .signature_schemes
+            .iter()
+            .filter(|&&s| s == SignatureScheme::MlDsa65)
+            .count();
+        assert_eq!(offered, 1);
     }
 
     fn advertises(scheme: SignatureScheme) -> bool {

@@ -24,6 +24,8 @@ Only supports writing/receiving one frame at a time, hence using a frame buffer 
 
 Pass a certificate verifier to `TlsContext::new`. `webpki::CertVerifier`, with the `webpki` feature, checks the server's chain against one trusted root with rustls-webpki. It works without `std`. The `p256`, `p384`, `ed25519` and `rsa` features choose the signatures it can check, and the client offers only those. `pki::CertVerifier`, with the `rustpki` feature, is a verifier written for this crate on `RustCrypto`. It accepts only a server certificate the trusted root signed directly. `InsecureNoVerify` skips verification, and is safe only when a pre-shared key authenticates the server.
 
+For ML-DSA, which the built-in verifiers cannot check, enable the `mldsa` feature, which makes room for the signature in the client's `CertificateVerify`, and offer the scheme with `TlsConfig::with_signature_scheme`. Verify the server with your own `TlsVerifier`, and sign with `PrivateKey::External`.
+
 ```rust,ignore
 use embedded_tls::webpki::CertVerifier;
 
