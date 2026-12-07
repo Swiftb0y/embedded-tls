@@ -587,7 +587,7 @@ where
 
 fn client_cert_verify<'r, CipherSuite>(
     key_schedule: &mut KeySchedule<CipherSuite>,
-    private_key: Option<&PrivateKey>,
+    private_key: Option<&PrivateKey<'_>>,
     buffer: &'r mut WriteBuffer,
 ) -> Result<(Result<State, TlsError>, &'r [u8]), TlsError>
 where

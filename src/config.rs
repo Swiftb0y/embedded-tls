@@ -213,7 +213,7 @@ impl From<SigningError> for TlsError {
 /// Signing is performed by the `embassy-crypto` driver registered for the key's algorithm.
 #[non_exhaustive]
 #[allow(clippy::large_enum_variant)]
-pub enum PrivateKey {
+pub enum PrivateKey<'k> {
     /// ECDSA over P-256 with SHA-256 (`ecdsa_secp256r1_sha256`).
     #[cfg(feature = "p256")]
     EcdsaP256(embassy_crypto::p256::SigningKey),
@@ -230,10 +230,10 @@ pub enum PrivateKey {
     ///
     /// Use this when the private key never leaves its hardware — an HSM, TPM or
     /// secure element — and so cannot be represented by the variants above.
-    External(&'static dyn SigningKey),
+    External(&'k dyn SigningKey),
 }
 
-impl PrivateKey {
+impl PrivateKey<'_> {
     /// Load an EC private key from its DER-encoded SEC1 `ECPrivateKey` (RFC 5915) structure.
     ///
     /// This is the format of `-----BEGIN EC PRIVATE KEY-----` PEM files. The curve is selected
@@ -323,7 +323,7 @@ impl PrivateKey {
     }
 }
 
-impl core::fmt::Debug for PrivateKey {
+impl core::fmt::Debug for PrivateKey<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_tuple("PrivateKey")
             .field(&self.signature_scheme())
@@ -332,7 +332,7 @@ impl core::fmt::Debug for PrivateKey {
 }
 
 #[cfg(feature = "defmt")]
-impl defmt::Format for PrivateKey {
+impl defmt::Format for PrivateKey<'_> {
     fn format(&self, f: defmt::Formatter<'_>) {
         defmt::write!(f, "PrivateKey({:?})", self.signature_scheme());
     }
@@ -346,7 +346,7 @@ pub struct TlsContext<'a, Verifier> {
     pub(crate) config: &'a TlsConfig<'a>,
     pub(crate) verifier: Verifier,
     pub(crate) client_cert: Option<Certificate<&'a [u8]>>,
-    pub(crate) private_key: Option<&'a PrivateKey>,
+    pub(crate) private_key: Option<&'a PrivateKey<'a>>,
 }
 
 impl<'a, Verifier> TlsContext<'a, Verifier> {
@@ -367,7 +367,11 @@ impl<'a, Verifier> TlsContext<'a, Verifier> {
 
     /// Present `cert` and sign with `key` if the server requests client certificate authentication.
     #[must_use]
-    pub fn with_client_cert(mut self, cert: Certificate<&'a [u8]>, key: &'a PrivateKey) -> Self {
+    pub fn with_client_cert(
+        mut self,
+        cert: Certificate<&'a [u8]>,
+        key: &'a PrivateKey<'a>,
+    ) -> Self {
         self.client_cert = Some(cert);
         self.private_key = Some(key);
         self
@@ -628,6 +632,30 @@ mod tests {
             panic!("expected a Failed error");
         };
         assert_eq!(code, EXPECTED_CODE);
+    }
+
+    /// A signer holding its key for less than `'static`, such as one loaded at runtime.
+    struct Borrowed<'a>(&'a [u8; 64]);
+
+    impl SigningKey for Borrowed<'_> {
+        fn signature_scheme(&self) -> SignatureScheme {
+            SignatureScheme::Ed25519
+        }
+
+        fn sign(&self, _message: &[u8], out: &mut [u8]) -> Result<usize, SigningError> {
+            out[..64].copy_from_slice(self.0);
+            Ok(64)
+        }
+    }
+
+    #[test]
+    fn external_key_may_borrow_its_key() {
+        let signature = [0xCD; 64];
+        let signer = Borrowed(&signature);
+        let key = PrivateKey::External(&signer);
+        let mut out = Vec::<u8, 128>::new();
+        key.sign(b"hello", &mut out).unwrap();
+        assert_eq!(out[..], signature[..]);
     }
 
     #[test]
